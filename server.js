@@ -24,6 +24,52 @@ function pickNum(obj, keys, fallback = null) {
   return fallback;
 }
 
+async function fetchUpstream(server, nickname) {
+  const postRes = await fetch(SYNC_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json, text/plain, */*',
+      'User-Agent': 'Mozilla/5.0'
+    },
+    body: JSON.stringify({ server, nickname, name: nickname }),
+    signal: AbortSignal.timeout(10000)
+  });
+
+  console.log('[SYNC] POST status:', postRes.status);
+  if (postRes.status !== 405) {
+    return postRes;
+  }
+
+  const paramVariants = [
+    { server, nickname, name: nickname },
+    { s: server, n: nickname },
+    { server, char: nickname },
+    { server, player: nickname }
+  ];
+
+  for (const params of paramVariants) {
+    const u = new URL(SYNC_ENDPOINT);
+    for (const [k, v] of Object.entries(params)) {
+      u.searchParams.set(k, v);
+    }
+    const getRes = await fetch(u.toString(), {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json, text/plain, */*',
+        'User-Agent': 'Mozilla/5.0'
+      },
+      signal: AbortSignal.timeout(10000)
+    });
+    console.log('[SYNC] GET status:', getRes.status, 'params:', Object.keys(params).join(','));
+    if (getRes.status !== 405) {
+      return getRes;
+    }
+  }
+
+  return postRes;
+}
+
 app.post('/api/sync', async (req, res) => {
   console.log('[SYNC] Pedido recebido:', req.body);
   try {
@@ -45,35 +91,11 @@ app.post('/api/sync', async (req, res) => {
       return res.json({ ...cached.data, fromCache: true });
     }
 
-    const urlWithParams = new URL(SYNC_ENDPOINT);
-    urlWithParams.searchParams.set('server', server);
-    urlWithParams.searchParams.set('nickname', nickname);
-    urlWithParams.searchParams.set('name', nickname);
-
-    let upstream = await fetch(SYNC_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'User-Agent': 'Mozilla/5.0'
-      },
-      body: JSON.stringify({ server, nickname, name: nickname }),
-      signal: AbortSignal.timeout(10000)
-    });
-
-    if (upstream.status === 405) {
-      upstream = await fetch(urlWithParams.toString(), {
-        method: 'GET',
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'Mozilla/5.0'
-        },
-        signal: AbortSignal.timeout(10000)
-      });
-    }
+    const upstream = await fetchUpstream(server, nickname);
 
     if (!upstream.ok) {
-      console.error('[SYNC] Upstream status:', upstream.status);
+      const errText = await upstream.text().catch(() => '');
+      console.error('[SYNC] Upstream falhou:', upstream.status, errText.slice(0, 160));
       return res.status(upstream.status).json({
         error: `Realm gateway returned status ${upstream.status}.`
       });
