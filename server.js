@@ -45,16 +45,32 @@ app.post('/api/sync', async (req, res) => {
       return res.json({ ...cached.data, fromCache: true });
     }
 
-    const upstream = await fetch(SYNC_ENDPOINT, {
+    const urlWithParams = new URL(SYNC_ENDPOINT);
+    urlWithParams.searchParams.set('server', server);
+    urlWithParams.searchParams.set('nickname', nickname);
+    urlWithParams.searchParams.set('name', nickname);
+
+    let upstream = await fetch(SYNC_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'User-Agent': 'Mozilla/5.0'
       },
-      body: JSON.stringify({ server, nickname }),
+      body: JSON.stringify({ server, nickname, name: nickname }),
       signal: AbortSignal.timeout(10000)
     });
+
+    if (upstream.status === 405) {
+      upstream = await fetch(urlWithParams.toString(), {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'Mozilla/5.0'
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+    }
 
     if (!upstream.ok) {
       console.error('[SYNC] Upstream status:', upstream.status);
