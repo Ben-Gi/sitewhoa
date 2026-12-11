@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E89 Combat Engine — Tactical Build & Stat Suite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background: radial-gradient(circle at top, #131b2e 0%, #090d16 65%); color: #e2e8f0; min-height: 100vh; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .glass { background: rgba(17, 24, 39, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,0.08); }
+    .tab-active { background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%); color: #090d16; font-weight: 700; box-shadow: 0 4px 18px rgba(245,158,11,0.28); }
+    input, select { background: rgba(9, 13, 22, 0.85); border: 1px solid rgba(255,255,255,0.12); color: #f8fafc; transition: border-color 0.15s, box-shadow 0.15s; }
+    input:focus, select:focus { outline: none; border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.2); }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- TOP NAVBAR -->
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#090d16]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-amber-500/20">
+          E89
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white" data-i18n="brandTitle">E89 COMBAT ENGINE</h1>
+          <p class="text-xs text-slate-400" data-i18n="brandSub">Proprietary Combat Formula, Saturation & Mastery Suite</p>
+        </div>
+      </div>
+
+      <!-- LIVE SYNC BAR + LANG + SETTINGS -->
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="syncServer" type="text" value="E89" class="w-16 px-2.5 py-1.5 rounded-lg text-xs font-bold uppercase text-center mono" title="Server" />
+        <input id="syncNick" type="text" placeholder="Nickname..." class="w-36 sm:w-44 px-3 py-1.5 rounded-lg text-xs font-medium" data-i18n-placeholder="nickPlaceholder" />
+        <button id="btnSync" onclick="runLiveSync()" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-bold text-xs hover:brightness-110 active:scale-95 transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20">
+          <span>⚡</span> <span data-i18n="btnSync">SYNC LIVE</span>
+        </button>
+
+        <!-- Language Switcher EN / FR -->
+        <div class="flex rounded-lg border border-white/10 overflow-hidden ml-1">
+          <button id="langEN" onclick="setLang('en')" class="px-2.5 py-1.5 text-xs font-bold bg-amber-500 text-slate-950">EN</button>
+          <button id="langFR" onclick="setLang('fr')" class="px-2.5 py-1.5 text-xs font-bold bg-slate-900 text-slate-300 hover:text-white">FR</button>
+        </div>
+
+        <!-- Optional Gateway Gear for Local Preview Testing -->
+        <button onclick="toggleGatewayModal()" class="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-amber-400 hover:border-amber-400/40 transition" title="Gateway Settings">
+          ⚙️
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- STATUS BANNER -->
+  <div id="syncBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+    <div id="syncBannerInner" class="px-4 py-3 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between gap-3 border"></div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- TOP KPI SUMMARY -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass rounded-2xl p-4 border-l-4 border-l-amber-500">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="kpiAtkRating">Calculated Attack Rating</div>
+        <div id="kpiAtkVal" class="text-2xl font-extrabold text-white mono mt-1">120,412.5</div>
+        <div id="kpiAtkSub" class="text-xs text-amber-400 mt-1">Exact 4-Term Identity</div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 border-l-4 border-l-orange-500">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="kpiDps">Expected Combat DPS</span>
+          <select id="targetSelect" onchange="recalcAll()" class="text-[11px] px-2 py-0.5 rounded bg-slate-900 border border-white/10 text-amber-300 font-semibold">
+            <option value="abyss" data-i18n="tgtAbyss">Abyss Boss</option>
+            <option value="normal" data-i18n="tgtNormal">Standard Boss</option>
+            <option value="dummy" data-i18n="tgtDummy">Training Dummy</option>
+          </select>
+        </div>
+        <div id="kpiDpsVal" class="text-2xl font-extrabold text-orange-400 mono mt-1">6.334 M/s</div>
+        <div id="kpiDpsSplit" class="text-xs text-slate-400 mt-1">Hero 63.7% • Pets 36.3%</div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 border-l-4 border-l-emerald-500">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="kpiCrit">Effective Crit & Hit</div>
+        <div id="kpiCritVal" class="text-2xl font-extrabold text-emerald-400 mono mt-1">74.0% / 91.2%</div>
+        <div id="kpiCritSub" class="text-xs text-slate-400 mt-1">Crit Ratio: 0.798 (Sweet Spot)</div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 border-l-4 border-l-sky-500">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="kpiDefRating">Calculated Defense Rating</div>
+        <div id="kpiDefVal" class="text-2xl font-extrabold text-sky-400 mono mt-1">50,000.2</div>
+        <div id="kpiDefSub" class="text-xs text-slate-400 mt-1">1 Def/Eva/CritRES = 430 HP</div>
+      </div>
+    </section>
+
+    <!-- NAVIGATION TABS -->
+    <div class="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <button id="tabBtn1" onclick="switchTab(1)" class="tab-active px-4 py-2 rounded-xl text-xs sm:text-sm transition" data-i18n="tab1">1. Character Sheet & Saturation</button>
+      <button id="tabBtn2" onclick="switchTab(2)" class="glass px-4 py-2 rounded-xl text-xs sm:text-sm text-slate-300 hover:text-white transition" data-i18n="tab2">2. Refinement Roll Comparator</button>
+      <button id="tabBtn3" onclick="switchTab(3)" class="glass px-4 py-2 rounded-xl text-xs sm:text-sm text-slate-300 hover:text-white transition" data-i18n="tab3">3. Magic Stones & Mastery Buckets</button>
+    </div>
+
+    <!-- WORKSPACE 1: CHARACTER SHEET & SATURATION GAUGES -->
+    <section id="tabPanel1" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Inputs -->
+      <div class="lg:col-span-7 glass rounded-2xl p-5 space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm sm:text-base font-bold text-white" data-i18n="sheetTitle">Character Attributes (Stats Details)</h2>
+          <button onclick="loadPresetDemo()" class="text-xs text-amber-400 hover:underline font-semibold" data-i18n="btnLoadPreset">Reset to E89 Lv.79 Preset</button>
+        </div>
+
+        <!-- Offensive Base & Bonuses -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2.5" data-i18n="secOffense">Offensive Base Stats & Private % Multipliers</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblAtk">Attack</label>
+              <input id="inAtk" type="number" step="0.1" value="25681" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblCrit">Crit</label>
+              <input id="inCrit" type="number" step="0.1" value="25712.7" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblHit">Hit Rating</label>
+              <input id="inHit" type="number" step="0.1" value="4409.5" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblPen">Penetration</label>
+              <input id="inPen" type="number" step="0.1" value="6560.5" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblAtkB">Attack Bonus (%)</label>
+              <input id="inAtkB" type="number" step="0.1" value="209.1" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblCritB">Crit Bonus (%)</label>
+              <input id="inCritB" type="number" step="0.1" value="303.3" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblHitB">Hit Bonus (%)</label>
+              <input id="inHitB" type="number" step="0.1" value="164.6" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblPenB">Pen Bonus (%)</label>
+              <input id="inPenB" type="number" step="0.1" value="147.9" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
+            <div>
+              <label class="text-[11px] text-amber-300 font-semibold block mb-1" data-i18n="lblDmgB">Damage Bonus (%)</label>
+              <input id="inDmgB" type="number" step="0.1" value="93.11" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono border-amber-500/40" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblRS">Rapid Strike</label>
+              <input id="inRS" type="number" step="0.1" value="219" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblWC">Wound Control</label>
+              <input id="inWC" type="number" step="0.1" value="1700.5" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Defensive Stats -->
+        <div class="pt-3 border-t border-white/10">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2.5" data-i18n="secDefense">Survivability & Defensive Mastery</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">HP</label>
+              <input id="inHP" type="number" step="1" value="5451517" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblDef">Defense</label>
+              <input id="inDef" type="number" step="0.1" value="6038" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1" data-i18n="lblEva">Evasion</label>
+              <input id="inEva" type="number" step="0.1" value="12333.4" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Crit RES</label>
+              <input id="inCritRes" type="number" step="0.1" value="3581.2" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+            <div>
+              <label class="text-[11px] text-sky-300 font-semibold block mb-1">DMG RED (%)</label>
+              <input id="inDmgRed" type="number" step="0.1" value="44.4" oninput="recalcAll()" class="w-full px-2.5 py-1.5 rounded-lg text-sm mono" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: 4 Saturation & Overcap Diagnostics -->
+      <div class="lg:col-span-5 glass rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white mb-1" data-i18n="diagTitle">4-Ratio Saturation & Overcap Diagnostics</h2>
+          <p class="text-xs text-slate-400 mb-4" data-i18n="diagSub">Detects hidden thresholds where excess stats stop working or subtract DPS.</p>
+
+          <div id="gaugesContainer" class="space-y-3.5"></div>
+        </div>
+
+        <div id="alertsBox" class="p-3.5 rounded-xl bg-slate-950/70 border border-white/10 space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- WORKSPACE 2: REFINEMENT ROLL COMPARATOR -->
+    <section id="tabPanel2" class="hidden glass rounded-2xl p-6 space-y-6">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-white" data-i18n="compTitle">Apply or Cancel? — Refinement & Gear Roll Evaluator</h2>
+        <p class="text-xs text-slate-400 mt-0.5" data-i18n="compSub">Uses your exact Raw Base Pools and % Multipliers to tell you immediately whether a new roll gains or loses DPS.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-rose-500/30 space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-400" data-i18n="compCurHeader">Currently Equipped Line (To Replace)</div>
+          <select id="curType" onchange="recalcCompare()" class="w-full px-3 py-2 rounded-lg text-sm"></select>
+          <input id="curVal" type="number" step="0.01" value="2.69" oninput="recalcCompare()" class="w-full px-3 py-2 rounded-lg text-base font-bold mono" />
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-500/30 space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-emerald-400" data-i18n="compNewHeader">New Candidate Roll</div>
+          <select id="newType" onchange="recalcCompare()" class="w-full px-3 py-2 rounded-lg text-sm"></select>
+          <input id="newVal" type="number" step="0.01" value="18" oninput="recalcCompare()" class="w-full px-3 py-2 rounded-lg text-base font-bold mono" />
+        </div>
+      </div>
+
+      <div id="compResultCard" class="p-5 rounded-2xl border"></div>
+    </section>
+
+    <!-- WORKSPACE 3: MAGIC STONES & MASTERY BUCKETS -->
+    <section id="tabPanel3" class="hidden glass rounded-2xl p-6 space-y-6">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-white" data-i18n="stoneTitle">Mastery Bucket & Specialization Resonance Calculator</h2>
+        <p class="text-xs text-slate-400 mt-0.5" data-i18n="stoneSub">Offensive Mastery activates every completed 30 points (+1%). Defensive Mastery activates every 10 points (-1% DMG taken).</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="lblRS">Rapid Strike (Basic + Core)</label>
+          <input id="msRS" type="number" step="0.1" value="219" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="lblFA">Fierce Assault (Tactical + Ultimate)</label>
+          <input id="msFA" type="number" step="0.1" value="0" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="lblWC">Wound Control (Pets)</label>
+          <input id="msWC" type="number" step="0.1" value="1700.5" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Tenacity (Basic/Core DEF)</label>
+          <input id="msTen" type="number" step="1" value="60" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Bastion (Tact/Ult DEF)</label>
+          <input id="msBas" type="number" step="1" value="56" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Taming (Pet DEF)</label>
+          <input id="msTam" type="number" step="1" value="56" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+      </div>
+
+      <div id="bucketCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Same-Origin Potential Mini-Calculator -->
+      <div class="pt-4 border-t border-white/10 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="soCount">Identical Resonance Stones (2–4)</label>
+          <input id="soCount" type="number" min="1" max="5" value="4" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="soSum">Sum of Base Resonance %</label>
+          <input id="soSum" type="number" step="0.1" value="8.6" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="soPct">Same-Origin Potential (%)</label>
+          <input id="soPct" type="number" step="0.1" value="9.5" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1" data-i18n="soNodes">Lit Specialization Nodes</label>
+          <input id="soNodes" type="number" min="1" max="10" value="10" oninput="recalcMasteryTab()" class="w-full px-3 py-2 rounded-lg text-sm mono" />
+        </div>
+      </div>
+      <div id="soOutput" class="p-4 rounded-xl bg-slate-950/70 border border-amber-500/25 text-xs sm:text-sm"></div>
+    </section>
+  </main>
+
+  <!-- GATEWAY SETTINGS MODAL (FOR SANDBOX / CUSTOM HOST TESTING) -->
+  <div id="gatewayModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass max-w-md w-full rounded-2xl p-5 space-y-4 border border-white/15">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white" data-i18n="gwTitle">Sync Gateway Configuration</h3>
+        <button onclick="toggleGatewayModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400" data-i18n="gwDesc">
+        When deployed with <code>server.js</code>, leave this as <code>/api/sync</code> so your private endpoint stays 100% hidden on the backend. If testing on a static host, you may paste your own proxy URL here (saved only in your browser).
+      </p>
+      <div>
+        <label class="text-xs text-slate-300 block mb-1">Sync Route / Proxy URL</label>
+        <input id="gwUrlInput" type="text" placeholder="/api/sync" class="w-full px-3 py-2 rounded-lg text-xs mono" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="saveGatewayUrl()" class="px-4 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs" data-i18n="gwSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let LANG = 'en';
+
+    const I18N = {
+      en: {
+        brandTitle: 'E89 COMBAT ENGINE',
+        brandSub: 'Proprietary Combat Formula, Saturation & Mastery Suite',
+        nickPlaceholder: 'Nickname...',
+        btnSync: 'SYNC LIVE',
+        kpiAtkRating: 'Calculated Attack Rating',
+        kpiDps: 'Expected Combat DPS',
+        kpiCrit: 'Effective Crit & Hit',
+        kpiDefRating: 'Calculated Defense Rating',
+        tgtAbyss: 'Abyss Boss',
+        tgtNormal: 'Standard Boss',
+        tgtDummy: 'Training Dummy',
+        tab1: '1. Character Sheet & Saturation',
+        tab2: '2. Refinement Roll Comparator',
+        tab3: '3. Magic Stones & Mastery Buckets',
+        sheetTitle: 'Character Attributes (Stats Details)',
+        btnLoadPreset: 'Reset to E89 Lv.79 Preset',
+        secOffense: 'Offensive Base Stats & Private % Multipliers',
+        secDefense: 'Survivability & Defensive Mastery',
+        lblAtk: 'Attack', lblCrit: 'Crit', lblHit: 'Hit Rating', lblPen: 'Penetration',
+        lblAtkB: 'Attack Bonus (%)', lblCritB: 'Crit Bonus (%)', lblHitB: 'Hit Bonus (%)', lblPenB: 'Pen Bonus (%)',
+        lblDmgB: 'Damage Bonus (%)', lblRS: 'Rapid Strike', lblFA: 'Fierce Assault', lblWC: 'Wound Control',
+        lblDef: 'Defense', lblEva: 'Evasion',
+        diagTitle: '4-Ratio Saturation & Overcap Diagnostics',
+        diagSub: 'Detects hidden thresholds where excess stats stop working or subtract DPS.',
+        compTitle: 'Apply or Cancel? — Refinement & Gear Roll Evaluator',
+        compSub: 'Uses your exact Raw Base Pools and % Multipliers to tell you immediately whether a new roll gains or loses DPS.',
+        compCurHeader: 'Currently Equipped Line (To Replace)',
+        compNewHeader: 'New Candidate Roll',
+        stoneTitle: 'Mastery Bucket & Specialization Resonance Calculator',
+        stoneSub: 'Offensive Mastery activates every completed 30 points (+1%). Defensive Mastery activates every 10 points (-1% DMG taken).',
+        soCount: 'Identical Resonance Stones (2–4)',
+        soSum: 'Sum of Base Resonance %',
+        soPct: 'Same-Origin Potential (%)',
+        soNodes: 'Lit Specialization Nodes',
+        gwTitle: 'Sync Gateway Configuration',
+        gwDesc: 'When deployed with server.js, leave this as /api/sync so your private endpoint stays 100% hidden on the backend.',
+        gwSave: 'Save',
+        verdictApply: '✅ VERDICT: APPLY REFINEMENT (UPGRADE)',
+        verdictCancel: '🛑 VERDICT: CANCEL & KEEP CURRENT',
+        previewSyncHint: 'Static Preview Mode: No Node.js backend runs inside this preview tab. Deploy the included server.js + .env on your host (Render / Railway / VPS) to activate live E89 character sync with a 100% hidden API.'
+      },
+      fr: {
+        brandTitle: 'MOTEUR DE COMBAT E89',
+        brandSub: 'Suite Propriétaire de Calcul, Saturation & Maîtrise',
+        nickPlaceholder: 'Pseudo en jeu...',
+        btnSync: 'SYNC EN DIRECT',
+        kpiAtkRating: 'Score d’Attaque Calculé',
+        kpiDps: 'DPS de Combat Estimé',
+        kpiCrit: 'Crit & Précision Effectifs',
+        kpiDefRating: 'Score de Défense Calculé',
+        tgtAbyss: 'Boss des Abysses',
+        tgtNormal: 'Boss Standard',
+        tgtDummy: 'Mannequin',
+        tab1: '1. Fiche Perso & Saturation',
+        tab2: '2. Comparateur de Raffinement',
+        tab3: '3. Pierres Magiques & Paliers',
+        sheetTitle: 'Attributs du Personnage (Détails)',
+        btnLoadPreset: 'Réinitialiser Préréglage E89 Niv.79',
+        secOffense: 'Stats Offensives & Bonus % Privés',
+        secDefense: 'Survie & Maîtrise Défensive',
+        lblAtk: 'Attaque', lblCrit: 'Critique', lblHit: 'Précision', lblPen: 'Pénétration',
+        lblAtkB: 'Bonus Attaque (%)', lblCritB: 'Bonus Crit (%)', lblHitB: 'Bonus Précision (%)', lblPenB: 'Bonus Pénétration (%)',
+        lblDmgB: 'Bonus de Dégâts (%)', lblRS: 'Frappe Rapide', lblFA: 'Assaut Féroce', lblWC: 'Contrôle des Blessures',
+        lblDef: 'Défense', lblEva: 'Esquive',
+        diagTitle: 'Diagnostic des 4 Seuils de Saturation',
+        diagSub: 'Détecte les plafonds cachés où un surplus de stats devient inutile ou réduit votre DPS.',
+        compTitle: 'Appliquer ou Annuler ? — Évaluateur de Raffinement',
+        compSub: 'Utilise vos pools de base exacts et vos multiplicateurs % pour trancher instantanément entre deux lignes.',
+        compCurHeader: 'Ligne Actuellement Équipée (À Remplacer)',
+        compNewHeader: 'Nouveau Jet Proposé',
+        stoneTitle: 'Calculateur de Paliers de Maîtrise & Résonance',
+        stoneSub: 'Maîtrise offensive : +1% tous les 30 pts complets. Maîtrise défensive : -1% dégâts subis tous les 10 pts.',
+        soCount: 'Pierres Résonance Identiques (2–4)',
+        soSum: 'Somme Résonance de Base (%)',
+        soPct: 'Potentiel de Même Origine (%)',
+        soNodes: 'Nœuds de Spécialisation Actifs',
+        gwTitle: 'Configuration de la Passerelle Sync',
+        gwDesc: 'En production avec server.js, laissez /api/sync pour garder votre API privée 100% invisible.',
+        gwSave: 'Enregistrer',
+        verdictApply: '✅ VERDICT : APPLIQUER LE RAFFINEMENT (GAIN)',
+        verdictCancel: '🛑 VERDICT : ANNULER & GARDER L’ACTUEL',
+        previewSyncHint: 'Mode Aperçu Statique : Aucun serveur Node.js ne tourne dans cet aperçu. Déployez le pack server.js + .env sur votre hébergeur (Render / Railway / VPS) pour activer le Sync E89 en direct avec API 100% cachée.'
+      }
+    };
+
+    const STAT_OPTIONS = {
+      en: [
+        { v: 'atk_flat', l: 'Flat Attack (+X)' },
+        { v: 'atk_pct',  l: 'Attack Bonus (+X%)' },
+        { v: 'crit_flat',l: 'Flat Crit (+X)' },
+        { v: 'crit_pct', l: 'Crit Bonus (+X%)' },
+        { v: 'pen_flat', l: 'Flat Penetration (+X)' },
+        { v: 'pen_pct',  l: 'Penetration Bonus (+X%)' },
+        { v: 'hit_flat', l: 'Flat Hit Rating (+X)' },
+        { v: 'hit_pct',  l: 'Hit Bonus (+X%)' },
+        { v: 'dmg_bonus',l: 'Damage Bonus (+X%)' }
+      ],
+      fr: [
+        { v: 'atk_flat', l: 'Attaque Brute (+X)' },
+        { v: 'atk_pct',  l: 'Bonus d’Attaque (+X%)' },
+        { v: 'crit_flat',l: 'Critique Brut (+X)' },
+        { v: 'crit_pct', l: 'Bonus Critique (+X%)' },
+        { v: 'pen_flat', l: 'Pénétration Brute (+X)' },
+        { v: 'pen_pct',  l: 'Bonus Pénétration (+X%)' },
+        { v: 'hit_flat', l: 'Précision Brute (+X)' },
+        { v: 'hit_pct',  l: 'Bonus Précision (+X%)' },
+        { v: 'dmg_bonus',l: 'Bonus de Dégâts (+X%)' }
+      ]
+    };
+
+    const TARGETS = {
+      abyss:  { h: 250000000, d: 65000, v: 400000, r: 35000, dr: 25 },
+      normal: { h: 50000000,  d: 25000, v: 28000,  r: 5000,  dr: 10 },
+      dummy:  { h: 43000000,  d: 50000, v: 0,      r: 0,     dr: 0 }
+    };
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const num = (id) => parseFloat(document.getElementById(id).value) || 0;
+
+    function populateStatDropdowns() {
+      const curSel = document.getElementById('curType');
+      const newSel = document.getElementById('newType');
+      const curKeep = curSel.value || 'dmg_bonus';
+      const newKeep = newSel.value || 'crit_pct';
+      curSel.innerHTML = '';
+      newSel.innerHTML = '';
+      for (const item of STAT_OPTIONS[LANG]) {
+        curSel.add(new Option(item.l, item.v));
+        newSel.add(new Option(item.l, item.v));
+      }
+      curSel.value = curKeep;
+      newSel.value = newKeep;
+    }
+
+    function setLang(lang) {
+      LANG = lang;
+      document.getElementById('langEN').className = lang === 'en'
+        ? 'px-2.5 py-1.5 text-xs font-bold bg-amber-500 text-slate-950'
+        : 'px-2.5 py-1.5 text-xs font-bold bg-slate-900 text-slate-300 hover:text-white';
+      document.getElementById('langFR').className = lang === 'fr'
+        ? 'px-2.5 py-1.5 text-xs font-bold bg-amber-500 text-slate-950'
+        : 'px-2.5 py-1.5 text-xs font-bold bg-slate-900 text-slate-300 hover:text-white';
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (I18N[lang][key]) el.textContent = I18N[lang][key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (I18N[lang][key]) el.placeholder = I18N[lang][key];
+      });
+      populateStatDropdowns();
+      recalcAll();
+    }
+
+    function switchTab(idx) {
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById('tabPanel' + i).classList.toggle('hidden', i !== idx);
+        document.getElementById('tabBtn' + i).className = (i === idx)
+          ? 'tab-active px-4 py-2 rounded-xl text-xs sm:text-sm transition'
+          : 'glass px-4 py-2 rounded-xl text-xs sm:text-sm text-slate-300 hover:text-white transition';
+      }
+      recalcAll();
+    }
+
+    function getSheet() {
+      return {
+        atk: num('inAtk'), crit: num('inCrit'), hit: num('inHit'), pen: num('inPen'),
+        atkB: num('inAtkB'), critB: num('inCritB'), hitB: num('inHitB'), penB: num('inPenB'),
+        dmgB: num('inDmgB'), rs: num('inRS'), wc: num('inWC'),
+        hp: num('inHP'), def: num('inDef'), eva: num('inEva'), critRes: num('inCritRes'), dmgRed: num('inDmgRed')
+      };
+    }
+
+    function simulateSheet(s, tgtKey) {
+      const tgt = TARGETS[tgtKey] || TARGETS.abyss;
+      const A = Math.max(1, s.atk), C = Math.max(0, s.crit), H = Math.max(0, s.hit), P = Math.max(0, s.pen);
+      const atkRating = (A + C + H + P) * (1 + s.dmgB / 100);
+      const defRating = (s.hp / 430 + s.def + s.eva + s.critRes) * (1 + s.dmgRed / 100);
+
+      const hpTerm = tgt.h / 430;
+      const defRed = clamp(1 - ((1 + P / A) / (1 + tgt.d / hpTerm)), -1, 0.75);
+      const hitDmg = A * (1 - defRed);
+      const ecd = 1 + (tgt.r / (tgt.v + tgt.d + hpTerm));
+      const cRate = clamp(((1 + C / (A + P)) / ecd) - 1, 0, 1);
+      const miss = clamp(1 - ((1 + H / (C + A + P)) / (1 + tgt.v / (tgt.d + hpTerm))), 0, 0.75);
+      const dbf = clamp((1 + s.dmgB / 100) / (1 + tgt.dr / 100), 0.01, 2.0) * 1.85;
+      const avgHit = hitDmg * dbf * (1 + cRate) * (1 - miss);
+
+      const rsM = 1 + Math.floor(s.rs / 30) / 100;
+      const wcM = 1 + Math.floor(s.wc / 30) / 100;
+      const basicUptime = clamp(1 - (1 / 4.3 + 1 / 9.75 + 1 / 15.75), 0.4, 1.0);
+      const tactMirror = 3.8944 * (1 + 0.6946 + 0.15);
+      const sbEnh = ((35 + 10 * 1.856) * 1.80) / 16.0;
+
+      const heroDps = avgHit * (((3.86 * basicUptime + 11.50) * rsM + (tactMirror + 2.6521)) * 1.30 + sbEnh * 1.30) * 1.06;
+      const cps = 1 / 8 + (1 / 15) / 2;
+      const bonusM = 2 - 2 * Math.pow(1 - cRate, 6) - 6 * cRate * Math.pow(1 - cRate, 5);
+      const pRate = ((6 * 7.8478) + (bonusM * 9.7877)) * cps + 18.5 * (1 / 8) + 10.5 * cps;
+      const petDps = avgHit * pRate * wcM * 1.06;
+
+      return {
+        atkRating, defRating,
+        totalDps: heroDps + petDps, heroDps, petDps,
+        cRatePct: cRate * 100, hitPct: (1 - miss) * 100,
+        critRatio: C / (A + P),
+        hitRatio: H / (A + P + C),
+        penRatio: P / A
+      };
+    }
+
+    function renderGauges(sim, s) {
+      const items = [
+        {
+          label: LANG === 'fr' ? 'Ratio Critique : Crit ÷ (Atq + Pén)' : 'Crit Ratio: Crit ÷ (Atk + Pen)',
+          val: sim.critRatio.toFixed(4),
+          limit: '0.1333 – 1.2667',
+          pct: clamp((sim.critRatio / 1.2667) * 100, 3, 100),
+          bad: sim.critRatio < 0.1333 || sim.critRatio > 1.2667,
+          warn: sim.critRatio > 1.0 && sim.critRatio <= 1.2667
+        },
+        {
+          label: LANG === 'fr' ? 'Ratio Pénétration : Pén ÷ Atq' : 'Penetration Ratio: Pen ÷ Atk',
+          val: sim.penRatio.toFixed(4),
+          limit: '≤ 2.0000',
+          pct: clamp((sim.penRatio / 2.0) * 100, 3, 100),
+          bad: sim.penRatio > 2.0,
+          warn: false
+        },
+        {
+          label: LANG === 'fr' ? 'Ratio Précision : Préc ÷ (Atq + Pén + Crit)' : 'Accuracy Ratio: Hit ÷ (Atk + Pen + Crit)',
+          val: sim.hitRatio.toFixed(4),
+          limit: '≤ 0.2500',
+          pct: clamp((sim.hitRatio / 0.25) * 100, 3, 100),
+          bad: false,
+          warn: sim.hitRatio > 0.25
+        },
+        {
+          label: LANG === 'fr' ? 'Canal Bonus de Dégâts' : 'Damage Bonus Channel',
+          val: s.dmgB.toFixed(1) + '%',
+          limit: LANG === 'fr' ? '100% Mannequin / 334% Boss' : '100% Dummy / 334% Boss',
+          pct: clamp((s.dmgB / 334) * 100, 3, 100),
+          bad: s.dmgB > 334,
+          warn: s.dmgB > 100 && s.dmgB <= 334
+        }
+      ];
+
+      document.getElementById('gaugesContainer').innerHTML = items.map(g => {
+        const barColor = g.bad ? 'bg-rose-500' : (g.warn ? 'bg-amber-400' : 'bg-emerald-400');
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-300">${g.label}</span>
+              <span class="mono font-bold text-white">${g.val} <span class="text-slate-500 font-normal">/ ${g.limit}</span></span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full ${barColor} transition-all duration-300" style="width:${g.pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      const alerts = [];
+      if (sim.critRatio < 0.1333) {
+        alerts.push(LANG === 'fr'
+          ? '🔴 <b>Critique Mort (< 0.1333) :</b> Votre Critique ne se déclenche jamais sur les monstres et dilue votre Précision.'
+          : '🔴 <b>Dead Crit (< 0.1333):</b> Crit never activates against monsters and actively dilutes your Hit Rating.');
+      } else if (sim.critRatio > 1.2667) {
+        alerts.push(LANG === 'fr'
+          ? '🔴 <b>Sur-Plafond Critique (> 1.2667) :</b> Dépasse 100% sur Boss et réduit votre DPS en diluant la Précision.'
+          : '🔴 <b>Crit Overcap (> 1.2667):</b> Past 100% Boss Crit — extra Crit actively subtracts DPS.');
+      } else {
+        alerts.push(LANG === 'fr'
+          ? '🟢 <b>Équilibre Critique Optimal :</b> Chaque point de Critique rapporte sa pleine valeur 1:1 (+ bonus Météore).'
+          : '🟢 <b>Crit Sweet Spot:</b> Every point of Crit delivers full 1:1 scaling (+ Meteor bonus strikes).');
+      }
+
+      if (sim.penRatio > 2.0) {
+        alerts.push(LANG === 'fr'
+          ? '🔴 <b>Sur-Plafond Pénétration (> 2.0) :</b> Bloque sur la limite d’armure et soustrait des dégâts.'
+          : '🔴 <b>Penetration Overcap (> 2.0):</b> Hits the armour clamp and subtracts damage.');
+      } else {
+        alerts.push(LANG === 'fr'
+          ? '🟢 <b>Pénétration Active :</b> Aucun gaspillage sur le diviseur d’armure.'
+          : '🟢 <b>Armour Penetration Active:</b> Zero clamp waste.');
+      }
+      document.getElementById('alertsBox').innerHTML = alerts.map(a => `<div>${a}</div>`).join('');
+    }
+
+    function applyRollDelta(s, type, val, sign) {
+      const n = { ...s };
+      const v = val * sign;
+      const rawAtk  = n.atk  / (1 + n.atkB / 100);
+      const rawCrit = n.crit / (1 + n.critB / 100);
+      const rawHit  = n.hit  / (1 + n.hitB / 100);
+      const rawPen  = n.pen  / (1 + n.penB / 100);
+
+      if (type === 'atk_flat')  n.atk  = (rawAtk + v) * (1 + n.atkB / 100);
+      if (type === 'atk_pct') { n.atkB += v; n.atk = rawAtk * (1 + n.atkB / 100); }
+      if (type === 'crit_flat') n.crit = (rawCrit + v) * (1 + n.critB / 100);
+      if (type === 'crit_pct'){ n.critB += v; n.crit = rawCrit * (1 + n.critB / 100); }
+      if (type === 'pen_flat')  n.pen  = (rawPen + v) * (1 + n.penB / 100);
+      if (type === 'pen_pct') { n.penB += v; n.pen = rawPen * (1 + n.penB / 100); }
+      if (type === 'hit_flat')  n.hit  = (rawHit + v) * (1 + n.hitB / 100);
+      if (type === 'hit_pct') { n.hitB += v; n.hit = rawHit * (1 + n.hitB / 100); }
+      if (type === 'dmg_bonus') n.dmgB += v;
+      return n;
+    }
+
+    function recalcCompare() {
+      const base = getSheet();
+      const tgtKey = document.getElementById('targetSelect').value;
+      const curT = document.getElementById('curType').value;
+      const curV = parseFloat(document.getElementById('curVal').value) || 0;
+      const newT = document.getElementById('newType').value;
+      const newV = parseFloat(document.getElementById('newVal').value) || 0;
+
+      const stripped = applyRollDelta(base, curT, curV, -1);
+      const cand = applyRollDelta(stripped, newT, newV, +1);
+
+      const simBase = simulateSheet(base, tgtKey);
+      const simCand = simulateSheet(cand, tgtKey);
+
+      const arDiff = simCand.atkRating - simBase.atkRating;
+      const dpsPct = ((simCand.totalDps / simBase.totalDps) - 1) * 100;
+      const win = dpsPct > 0;
+
+      const card = document.getElementById('compResultCard');
+      card.className = win
+        ? 'p-5 rounded-2xl border border-emerald-500/40 bg-emerald-950/25 space-y-2'
+        : 'p-5 rounded-2xl border border-rose-500/40 bg-rose-950/25 space-y-2';
+
+      card.innerHTML = `
+        <div class="text-base sm:text-lg font-extrabold ${win ? 'text-emerald-400' : 'text-rose-400'}">
+          ${win ? I18N[LANG].verdictApply : I18N[LANG].verdictCancel}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 text-xs sm:text-sm">
+          <div>
+            <span class="text-slate-400 block">${LANG === 'fr' ? 'Variation Score d’Attaque' : 'Attack Rating Change'}</span>
+            <span class="mono font-bold text-white">${simBase.atkRating.toFixed(1)} → ${simCand.atkRating.toFixed(1)} (${arDiff >= 0 ? '+' : ''}${arDiff.toFixed(1)})</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">${LANG === 'fr' ? 'Variation DPS Combat' : 'Net Combat DPS Change'}</span>
+            <span class="mono font-bold ${win ? 'text-emerald-400' : 'text-rose-400'}">${dpsPct >= 0 ? '+' : ''}${dpsPct.toFixed(3)}%</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">${LANG === 'fr' ? 'Nouveau Ratio Critique' : 'Post-Swap Crit Ratio'}</span>
+            <span class="mono font-bold text-white">${simCand.critRatio.toFixed(4)}</span>
+          </div>
+        </div>`;
+    }
+
+    function recalcMasteryTab() {
+      const specs = [
+        { name: LANG === 'fr' ? 'Frappe Rapide (Base/Cœur)' : 'Rapid Strike (Basic/Core)', val: num('msRS'), step: 30, sign: '+' },
+        { name: LANG === 'fr' ? 'Assaut Féroce (Tact/Ult)' : 'Fierce Assault (Tact/Ult)', val: num('msFA'), step: 30, sign: '+' },
+        { name: LANG === 'fr' ? 'Contrôle Blessures (Familiers)' : 'Wound Control (Pets)', val: num('msWC'), step: 30, sign: '+' },
+        { name: 'Tenacity (Basic/Core DEF)', val: num('msTen'), step: 10, sign: '-' },
+        { name: 'Bastion (Tact/Ult DEF)', val: num('msBas'), step: 10, sign: '-' },
+        { name: 'Taming (Pet DEF)', val: num('msTam'), step: 10, sign: '-' }
+      ];
+
+      document.getElementById('bucketCards').innerHTML = specs.map(sp => {
+        const b = Math.floor(sp.val / sp.step);
+        const rem = (sp.val % sp.step).toFixed(1);
+        const need = (sp.step - (sp.val % sp.step)).toFixed(1);
+        return `
+          <div class="p-4 rounded-xl bg-slate-900/75 border border-white/10">
+            <div class="text-xs text-slate-400">${sp.name}</div>
+            <div class="text-xl font-extrabold text-white mono mt-1">${sp.sign}${b}% <span class="text-xs font-normal text-amber-400">(${b} buckets)</span></div>
+            <div class="text-[11px] text-slate-400 mt-1 mono">${LANG === 'fr' ? 'Reste gaspillé' : 'Wasted remainder'}: ${rem}/${sp.step} (${LANG === 'fr' ? 'manque' : 'need'} +${need})</div>
+          </div>`;
+      }).join('');
+
+      const cnt = Math.max(1, Math.round(num('soCount')));
+      const baseSum = num('soSum');
+      const soPct = num('soPct');
+      const nodes = Math.max(1, Math.round(num('soNodes')));
+      const mult = cnt >= 2 ? (1 + (soPct * cnt) / 100) : 1;
+      const perNode = baseSum * mult;
+      const totalBoost = perNode * nodes;
+
+      document.getElementById('soOutput').innerHTML = LANG === 'fr'
+        ? `<b>Résultat Potentiel de Même Origine :</b> Chaque pierre identique reçoit <b>×${mult.toFixed(3)}</b> → <b>${perNode.toFixed(2)}%</b> par nœud actif → <b>+${totalBoost.toFixed(2)}%</b> d’amplification sur les bonus % de votre arbre (${nodes} nœuds actifs).`
+        : `<b>Same-Origin Potential Result:</b> Each matching stone receives <b>×${mult.toFixed(3)}</b> → <b>${perNode.toFixed(2)}%</b> per active node → <b>+${totalBoost.toFixed(2)}%</b> amplification to Specialization % buffs across <b>${nodes}</b> active nodes.`;
+    }
+
+    function recalcAll() {
+      const s = getSheet();
+      const tgtKey = document.getElementById('targetSelect').value;
+      const sim = simulateSheet(s, tgtKey);
+
+      document.getElementById('kpiAtkVal').textContent = sim.atkRating.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      document.getElementById('kpiDefVal').textContent = sim.defRating.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      document.getElementById('kpiDpsVal').textContent = (sim.totalDps / 1e6).toFixed(3) + ' M/s';
+      const hShare = ((sim.heroDps / sim.totalDps) * 100).toFixed(1);
+      const pShare = ((sim.petDps / sim.totalDps) * 100).toFixed(1);
+      document.getElementById('kpiDpsSplit').textContent = `Hero ${hShare}% • Pets ${pShare}%`;
+      document.getElementById('kpiCritVal').textContent = `${sim.cRatePct.toFixed(1)}% / ${sim.hitPct.toFixed(1)}%`;
+      document.getElementById('kpiCritSub').textContent = `Crit Ratio: ${sim.critRatio.toFixed(3)} (0.133–1.267)`;
+
+      renderGauges(sim, s);
+      recalcCompare();
+      recalcMasteryTab();
+    }
+
+    function loadPresetDemo() {
+      document.getElementById('inAtk').value = 25681;
+      document.getElementById('inCrit').value = 25712.7;
+      document.getElementById('inHit').value = 4409.5;
+      document.getElementById('inPen').value = 6560.5;
+      document.getElementById('inAtkB').value = 209.1;
+      document.getElementById('inCritB').value = 303.3;
+      document.getElementById('inHitB').value = 164.6;
+      document.getElementById('inPenB').value = 147.9;
+      document.getElementById('inDmgB').value = 93.11;
+      document.getElementById('inRS').value = 219;
+      document.getElementById('inWC').value = 1700.5;
+      document.getElementById('inHP').value = 5451517;
+      document.getElementById('inDef').value = 6038;
+      document.getElementById('inEva').value = 12333.4;
+      document.getElementById('inCritRes').value = 3581.2;
+      document.getElementById('inDmgRed').value = 44.4;
+      recalcAll();
+    }
+
+    function showBanner(msg, type = 'info') {
+      const wrap = document.getElementById('syncBanner');
+      const inner = document.getElementById('syncBannerInner');
+      wrap.classList.remove('hidden');
+      const styles = {
+        ok:   'bg-emerald-950/80 border-emerald-500/40 text-emerald-200',
+        warn: 'bg-amber-950/80 border-amber-500/40 text-amber-200',
+        err:  'bg-rose-950/80 border-rose-500/40 text-rose-200'
+      };
+      inner.className = `px-4 py-3 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between gap-3 border ${styles[type] || styles.warn}`;
+      inner.innerHTML = `<span>${msg}</span><button onclick="document.getElementById('syncBanner').classList.add('hidden')" class="opacity-70 hover:opacity-100">✕</button>`;
+    }
+
+    function toggleGatewayModal() {
+      const m = document.getElementById('gatewayModal');
+      document.getElementById('gwUrlInput').value = localStorage.getItem('e89_gw_url') || '/api/sync';
+      m.classList.toggle('hidden');
+    }
+
+    function saveGatewayUrl() {
+      const v = document.getElementById('gwUrlInput').value.trim() || '/api/sync';
+      localStorage.setItem('e89_gw_url', v);
+      document.getElementById('gatewayModal').classList.add('hidden');
+    }
+
+    async function runLiveSync() {
+      const server = document.getElementById('syncServer').value.trim() || 'E89';
+      const nickname = document.getElementById('syncNick').value.trim();
+      if (!nickname) {
+        showBanner(LANG === 'fr' ? 'Entrez votre pseudo exact avant de lancer la synchronisation.' : 'Enter your exact in-game nickname first.', 'warn');
+        return;
+      }
+
+      const gw = localStorage.getItem('e89_gw_url') || '/api/sync';
+      const btn = document.getElementById('btnSync');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(gw, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server, nickname })
+        });
+
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          showBanner(I18N[LANG].previewSyncHint, 'warn');
+          btn.disabled = false;
+          return;
+        }
+
+        const d = await res.json();
+        if (d.error) {
+          showBanner(d.error, 'err');
+          btn.disabled = false;
+          return;
+        }
+
+        if (d.atk) document.getElementById('inAtk').value = d.atk;
+        if (d.crit) document.getElementById('inCrit').value = d.crit;
+        if (d.hit) document.getElementById('inHit').value = d.hit;
+        if (d.pen) document.getElementById('inPen').value = d.pen;
+        if (d.dmgBonus !== undefined) document.getElementById('inDmgB').value = d.dmgBonus;
+        if (d.atkBonus !== null && d.atkBonus !== undefined) document.getElementById('inAtkB').value = d.atkBonus;
+        if (d.critBonus !== null && d.critBonus !== undefined) document.getElementById('inCritB').value = d.critBonus;
+        if (d.hitBonus !== null && d.hitBonus !== undefined) document.getElementById('inHitB').value = d.hitBonus;
+        if (d.penBonus !== null && d.penBonus !== undefined) document.getElementById('inPenB').value = d.penBonus;
+        if (d.rs !== null && d.rs !== undefined) { document.getElementById('inRS').value = d.rs; document.getElementById('msRS').value = d.rs; }
+        if (d.fa !== null && d.fa !== undefined) { document.getElementById('msFA').value = d.fa; }
+        if (d.wc !== null && d.wc !== undefined) { document.getElementById('inWC').value = d.wc; document.getElementById('msWC').value = d.wc; }
+        if (d.hp) document.getElementById('inHP').value = d.hp;
+        if (d.def) document.getElementById('inDef').value = d.def;
+        if (d.eva) document.getElementById('inEva').value = d.eva;
+        if (d.critRes) document.getElementById('inCritRes').value = d.critRes;
+        if (d.dmgRed !== undefined) document.getElementById('inDmgRed').value = d.dmgRed;
+        if (d.ten !== null && d.ten !== undefined) document.getElementById('msTen').value = d.ten;
+        if (d.bas !== null && d.bas !== undefined) document.getElementById('msBas').value = d.bas;
+        if (d.tam !== null && d.tam !== undefined) document.getElementById('msTam').value = d.tam;
+
+        recalcAll();
+        showBanner(
+          LANG === 'fr'
+            ? `⚡ Profil synchronisé avec succès : ${d.nickname} [${d.server}]`
+            : `⚡ Live profile synced: ${d.nickname} [${d.server}]`,
+          'ok'
+        );
+      } catch {
+        showBanner(I18N[LANG].previewSyncHint, 'warn');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    populateStatDropdowns();
+    recalcAll();
+  </script>
+</body>
+</html>
