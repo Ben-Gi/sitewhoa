@@ -1,6 +1,7 @@
 require('dotenv').config();
-const express = require('express');
+const fs = require('fs');
 const path = require('path');
+const express = require('express');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -9,7 +10,6 @@ const SYNC_ENDPOINT = process.env.SYNC_ENDPOINT;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Simple 60-second memory cache per server:nickname to prevent rate limits
 const syncCache = new Map();
 const CACHE_TTL_MS = 60 * 1000;
 
@@ -25,11 +25,11 @@ function pickNum(obj, keys, fallback = null) {
 }
 
 app.post('/api/sync', async (req, res) => {
+  console.log('[SYNC] Pedido recebido:', req.body);
   try {
-    const endpoint = SYNC_ENDPOINT;
-    if (!endpoint) {
+    if (!SYNC_ENDPOINT) {
       return res.status(503).json({
-        error: 'SYNC_ENDPOINT is not configured in .env on the server.'
+        error: 'SYNC_ENDPOINT is not configured in Render Environment Variables.'
       });
     }
 
@@ -45,7 +45,7 @@ app.post('/api/sync', async (req, res) => {
       return res.json({ ...cached.data, fromCache: true });
     }
 
-    const upstream = await fetch(endpoint, {
+    const upstream = await fetch(SYNC_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -57,6 +57,7 @@ app.post('/api/sync', async (req, res) => {
     });
 
     if (!upstream.ok) {
+      console.error('[SYNC] Upstream status:', upstream.status);
       return res.status(upstream.status).json({
         error: `Realm gateway returned status ${upstream.status}.`
       });
@@ -111,6 +112,7 @@ app.post('/api/sync', async (req, res) => {
     syncCache.set(cacheKey, { ts: Date.now(), data: normalized });
     return res.json({ ...normalized, fromCache: false });
   } catch (err) {
+    console.error('[SYNC] Erro:', err.message);
     return res.status(502).json({
       error: 'Realm sync timed out or is temporarily unavailable.'
     });
@@ -118,7 +120,15 @@ app.post('/api/sync', async (req, res) => {
 });
 
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  const publicHtml = path.join(__dirname, 'public', 'index.html');
+  const rootHtml = path.join(__dirname, 'index.html');
+  if (fs.existsSync(publicHtml)) {
+    return res.sendFile(publicHtml);
+  }
+  if (fs.existsSync(rootHtml)) {
+    return res.sendFile(rootHtml);
+  }
+  return res.status(404).send('index.html not found');
 });
 
 app.listen(PORT, () => {
